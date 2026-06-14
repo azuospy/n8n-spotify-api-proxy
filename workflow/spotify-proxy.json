@@ -1,0 +1,104 @@
+{
+  "name": "Spotify API Proxy (n8n)",
+  "description": null,
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "spotify-proxy",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "4ebc062d-6962-4999-b3c3-288d94fafde3",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        432,
+        -352
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "API Tool Secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "={{ $json.body.method || 'GET' }}",
+        "url": "=https://api.spotify.com/v1{{ $json.body.path }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "= {{ JSON.stringify($json.body.body || {}) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "5fcd32e8-c74a-4ff3-92f0-d21570d6e193",
+      "name": "Spotify API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        928,
+        -352
+      ],
+      "credentials": {
+        "oAuth2Api": {
+          "id": "",
+          "name": "Spotify (OAuth2)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Failsafe Spotify: reescreve endpoints deprecated antes de chamar a API.\n// Regra 1: /users/{id}/playlists  ->  /me/playlists  (criar playlist)\n// Cola este node entre o Webhook e o HTTP Request que bate na Spotify.\n\nconst getPath = () => $json.path ?? $json.body?.path ?? '';\nconst setPath = (p) => {\n  if ($json.path !== undefined) $json.path = p;\n  if ($json.body && $json.body.path !== undefined) $json.body.path = p;\n};\n\nlet path = getPath();\n\n// /users/{qualquer_id}/playlists  ->  /me/playlists\nconst rxUsersPlaylists = /^\\/users\\/[^\\/]+\\/playlists(\\?.*)?$/;\nconst m = path.match(rxUsersPlaylists);\nif (m) {\n  const qs = m[1] || '';\n  const newPath = '/me/playlists' + qs;\n  console.log(`[failsafe] reescrevendo path: ${path} -> ${newPath}`);\n  setPath(newPath);\n}\n\nreturn $json;\n"
+      },
+      "name": "Failsafe Path Rewrite",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        688,
+        -352
+      ],
+      "id": "8df99809-adf3-49be-8677-8786c6dd1796"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Failsafe Path Rewrite",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Failsafe Path Rewrite": {
+      "main": [
+        [
+          {
+            "node": "Spotify API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

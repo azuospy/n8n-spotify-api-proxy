@@ -1,0 +1,10 @@
+# Segredos — nunca versionar
+.env
+.env.local
+*.local
+
+# Sistema
+.DS_Store
+Thumbs.db
+node_modules/
+.tmp/
